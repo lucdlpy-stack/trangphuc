@@ -39,11 +39,13 @@ import {
   Calculator,
   Truck,
   Check,
-  RefreshCw
+  RefreshCw,
+  Palette
 } from 'lucide-react';
 
 import { db } from './firebase';
 import { doc, onSnapshot, setDoc, collection, deleteDoc, runTransaction, getDocFromServer } from 'firebase/firestore';
+import { THEME_CATALOG, resolveRealtimeTheme, SeasonalAmbientLayer } from './themeEngine';
 
 // --- HÀM LẤY NGÀY THỰC TẾ CHUẨN MÚI GIỜ ĐỊA PHƯƠNG (YYYY-MM-DD) ---
 const getLocalTodayStr = () => {
@@ -163,6 +165,33 @@ export default function App() {
 
   const currentMonthPrefix = useMemo(() => todayStr.slice(0, 7), [todayStr]);
   const currentYearPrefix = useMemo(() => todayStr.slice(0, 4), [todayStr]);
+
+  // --- CHỦ ĐỀ GIAO DIỆN ĐỘNG 4 MÙA & SỰ KIỆN THỜI GIAN THỰC (CHỈ LƯU TRÊN MÁY, KHÔNG ĐỤNG FIREBASE) ---
+  const [manualThemeId, setManualThemeId] = useState(() => {
+    try {
+      return localStorage.getItem('dk_theme_override') || 'auto';
+    } catch {
+      return 'auto';
+    }
+  });
+  const [showThemeModal, setShowThemeModal] = useState(false);
+
+  const handleSelectTheme = useCallback((nextId) => {
+    setManualThemeId(nextId);
+    try {
+      if (nextId === 'auto') {
+        localStorage.removeItem('dk_theme_override');
+      } else {
+        localStorage.setItem('dk_theme_override', nextId);
+      }
+    } catch {}
+  }, []);
+
+  const themeContext = useMemo(
+    () => resolveRealtimeTheme(todayStr, manualThemeId),
+    [todayStr, manualThemeId]
+  );
+  const { theme: activeTheme, autoThemeId, lunarStr } = themeContext;
 
   // --- MÃ PIN 6 SỐ SIÊU NHẠY ---
   const [appPin, setAppPin] = useState(() => localStorage.getItem('dk_app_pin') || '260899');
@@ -1760,21 +1789,77 @@ export default function App() {
     });
   }, [orderForm.selectedItems, inventoryStats]);
 
-  // ==================== 1. MÀN HÌNH KHÓA MÃ PIN 6 SỐ (PHẢN HỒI TỨC THÌ) ====================
+  // ==================== 1. MÀN HÌNH KHÓA MÃ PIN 6 SỐ (PHẢN HỒI TỨC THÌ + CHỦ ĐỀ ĐỘNG) ====================
   if (!isUnlocked) {
     return (
-      <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col items-center justify-center p-4 select-none touch-manipulation">
-        <div className="w-full max-w-xs flex flex-col items-center space-y-6">
-          <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-2xl">
+      <div
+        className="min-h-screen text-slate-100 flex flex-col items-center justify-center p-4 select-none touch-manipulation relative overflow-hidden"
+        style={{ background: activeTheme.pinBg }}
+      >
+        <style
+          dangerouslySetInnerHTML={{
+            __html: `
+              @keyframes seasonalFall {
+                0% { transform: translate3d(0, -10vh, 0) rotate(0deg); opacity: 0; }
+                12% { opacity: 0.92; }
+                88% { opacity: 0.85; }
+                100% { transform: translate3d(var(--drift, 20px), 108vh, 0) rotate(260deg); opacity: 0; }
+              }
+              @keyframes seasonalRise {
+                0% { transform: translate3d(0, 108vh, 0) scale(0.9); opacity: 0; }
+                15% { opacity: 0.9; }
+                85% { opacity: 0.8; }
+                100% { transform: translate3d(var(--drift, 20px), -12vh, 0) scale(1.08); opacity: 0; }
+              }
+              @keyframes seasonalOrbFloat {
+                0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+                50% { transform: translate3d(18px, -16px, 0) scale(1.08); }
+              }
+              .seasonal-particle-fall, .seasonal-particle-rise {
+                position: absolute;
+                top: 0;
+                will-change: transform, opacity;
+                pointer-events: none;
+              }
+              .seasonal-particle-fall { animation-name: seasonalFall; animation-timing-function: linear; animation-iteration-count: infinite; }
+              .seasonal-particle-rise { animation-name: seasonalRise; animation-timing-function: linear; animation-iteration-count: infinite; }
+              .seasonal-orb-a { animation: seasonalOrbFloat 11s ease-in-out infinite; }
+              .seasonal-orb-b { animation: seasonalOrbFloat 14s ease-in-out infinite reverse; }
+              @media (prefers-reduced-motion: reduce) {
+                .seasonal-particle-fall, .seasonal-particle-rise, .seasonal-orb-a, .seasonal-orb-b { animation: none !important; opacity: 0.25; }
+              }
+            `
+          }}
+        />
+        <SeasonalAmbientLayer theme={activeTheme} />
+
+        <div className="w-full max-w-xs flex flex-col items-center space-y-6 relative z-10">
+          <div
+            className="p-3.5 rounded-2xl border backdrop-blur-md shadow-xl"
+            style={{
+              background: activeTheme.bannerGradient,
+              borderColor: activeTheme.bannerBorder,
+              boxShadow: `0 0 28px ${activeTheme.cardGlow}`
+            }}
+          >
             <RoyalDressLogo className="w-14 h-14" />
           </div>
 
-          <div className="text-center space-y-1">
-            <h1 className="text-lg font-bold bg-gradient-to-r from-amber-200 via-amber-400 to-yellow-500 bg-clip-text text-transparent uppercase tracking-wider">
+          <div className="text-center space-y-1.5">
+            <div className="text-xs font-semibold text-slate-200/90 flex items-center justify-center gap-1.5">
+              <span>{activeTheme.emoji}</span>
+              <span>{activeTheme.name}</span>
+              <span aria-hidden="true">·</span>
+              <span className="text-slate-300/80">{lunarStr}</span>
+            </div>
+            <h1
+              className="text-xl font-extrabold bg-clip-text text-transparent uppercase tracking-wider"
+              style={{ backgroundImage: activeTheme.titleGradient }}
+            >
               Dương Khiêm
             </h1>
-            <p className="text-xs text-slate-400 flex items-center justify-center gap-1.5">
-              <Lock className="w-3.5 h-3.5 text-amber-400" /> Nhập mã PIN 6 số để mở khóa
+            <p className="text-xs text-slate-300 flex items-center justify-center gap-1.5">
+              <Lock className="w-3.5 h-3.5" style={{ color: activeTheme.accentColor }} /> Nhập mã PIN 6 số để mở khóa
             </p>
           </div>
 
@@ -1784,13 +1869,14 @@ export default function App() {
               return (
                 <div
                   key={index}
-                  className={`w-3.5 h-3.5 rounded-full border-2 ${
+                  className="w-3.5 h-3.5 rounded-full border-2"
+                  style={
                     pinError
-                      ? 'bg-rose-500 border-rose-500'
+                      ? { backgroundColor: '#f43f5e', borderColor: '#f43f5e' }
                       : isFilled
-                      ? 'bg-amber-400 border-amber-400'
-                      : 'border-slate-600 bg-slate-900'
-                  }`}
+                      ? { backgroundColor: activeTheme.accentColor, borderColor: activeTheme.accentColor, boxShadow: `0 0 10px ${activeTheme.accentColor}` }
+                      : { borderColor: 'rgba(148,163,184,0.45)', backgroundColor: 'rgba(15,23,42,0.8)' }
+                  }
                 />
               );
             })}
@@ -1811,7 +1897,7 @@ export default function App() {
                   e.preventDefault();
                   handlePinKeyPress(String(num));
                 }}
-                className="h-14 rounded-2xl bg-slate-800 active:bg-amber-400 active:text-slate-950 hover:bg-slate-750 border border-slate-700 active:border-amber-400 text-xl font-bold text-slate-100 flex items-center justify-center touch-manipulation select-none transition-none shadow-sm"
+                className="h-14 rounded-2xl bg-slate-900/75 backdrop-blur-sm active:bg-amber-400 active:text-slate-950 border border-slate-700/80 active:border-amber-400 text-xl font-bold text-slate-100 flex items-center justify-center touch-manipulation select-none transition-none shadow-md"
               >
                 {num}
               </button>
@@ -1825,7 +1911,7 @@ export default function App() {
                 e.preventDefault();
                 handlePinKeyPress('0');
               }}
-              className="h-14 rounded-2xl bg-slate-800 active:bg-amber-400 active:text-slate-950 hover:bg-slate-750 border border-slate-700 active:border-amber-400 text-xl font-bold text-slate-100 flex items-center justify-center touch-manipulation select-none transition-none shadow-sm"
+              className="h-14 rounded-2xl bg-slate-900/75 backdrop-blur-sm active:bg-amber-400 active:text-slate-950 border border-slate-700/80 active:border-amber-400 text-xl font-bold text-slate-100 flex items-center justify-center touch-manipulation select-none transition-none shadow-md"
             >
               0
             </button>
@@ -1836,7 +1922,7 @@ export default function App() {
                 e.preventDefault();
                 handlePinDelete();
               }}
-              className="h-14 rounded-2xl bg-slate-800/80 active:bg-slate-700 border border-slate-700 text-slate-300 flex items-center justify-center touch-manipulation select-none transition-none shadow-sm"
+              className="h-14 rounded-2xl bg-slate-900/60 active:bg-slate-700 border border-slate-700/80 text-slate-300 flex items-center justify-center touch-manipulation select-none transition-none shadow-md"
             >
               <BackspaceIcon className="w-6 h-6" />
             </button>
@@ -1848,7 +1934,15 @@ export default function App() {
 
   // ==================== GIAO DIỆN CHÍNH ====================
   return (
-    <div className="min-h-screen bg-slate-900 text-slate-100 flex flex-col font-sans pb-24 md:pb-8 select-none">
+    <div
+      className="min-h-screen text-slate-100 flex flex-col font-sans pb-24 md:pb-8 select-none relative overflow-x-hidden transition-colors duration-500"
+      style={{
+        background: activeTheme.pageBg,
+        '--theme-accent': activeTheme.accentColor,
+        '--theme-accent-2': activeTheme.accentSecondary,
+        '--theme-glow': activeTheme.cardGlow
+      }}
+    >
       <style
         dangerouslySetInnerHTML={{
           __html: `
@@ -1860,12 +1954,72 @@ export default function App() {
                 font-size: 14px !important;
               }
             }
+            .tabular-nums {
+              font-variant-numeric: tabular-nums;
+            }
             @keyframes pulseBorder {
               0%, 100% { border-color: #f43f5e; box-shadow: 0 0 0 2px rgba(244, 63, 94, 0.4); }
               50% { border-color: #fda4af; box-shadow: 0 0 0 4px rgba(244, 63, 94, 0.7); }
             }
             .animate-price-alert {
               animation: pulseBorder 1s infinite ease-in-out;
+            }
+            @keyframes seasonalFall {
+              0% { transform: translate3d(0, -10vh, 0) rotate(0deg); opacity: 0; }
+              12% { opacity: 0.92; }
+              88% { opacity: 0.85; }
+              100% { transform: translate3d(var(--drift, 20px), 108vh, 0) rotate(260deg); opacity: 0; }
+            }
+            @keyframes seasonalRise {
+              0% { transform: translate3d(0, 108vh, 0) scale(0.9); opacity: 0; }
+              15% { opacity: 0.9; }
+              85% { opacity: 0.8; }
+              100% { transform: translate3d(var(--drift, 20px), -12vh, 0) scale(1.08); opacity: 0; }
+            }
+            @keyframes seasonalOrbFloat {
+              0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+              50% { transform: translate3d(18px, -16px, 0) scale(1.08); }
+            }
+            @keyframes bannerSheen {
+              0% { transform: translate3d(-120%, 0, 0) skewX(-18deg); }
+              45%, 100% { transform: translate3d(240%, 0, 0) skewX(-18deg); }
+            }
+            @keyframes cardReveal {
+              0% { opacity: 0; transform: translate3d(0, 8px, 0); }
+              100% { opacity: 1; transform: translate3d(0, 0, 0); }
+            }
+            .seasonal-particle-fall, .seasonal-particle-rise {
+              position: absolute;
+              top: 0;
+              will-change: transform, opacity;
+              pointer-events: none;
+            }
+            .seasonal-particle-fall {
+              animation-name: seasonalFall;
+              animation-timing-function: linear;
+              animation-iteration-count: infinite;
+            }
+            .seasonal-particle-rise {
+              animation-name: seasonalRise;
+              animation-timing-function: linear;
+              animation-iteration-count: infinite;
+            }
+            .seasonal-orb-a {
+              animation: seasonalOrbFloat 11s ease-in-out infinite;
+            }
+            .seasonal-orb-b {
+              animation: seasonalOrbFloat 14s ease-in-out infinite reverse;
+            }
+            .seasonal-banner-sheen {
+              animation: bannerSheen 6.5s ease-in-out infinite;
+            }
+            .animate-tab-enter {
+              animation: cardReveal 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+            }
+            @media (prefers-reduced-motion: reduce) {
+              .seasonal-particle-fall, .seasonal-particle-rise, .seasonal-orb-a, .seasonal-orb-b, .seasonal-banner-sheen, .animate-tab-enter {
+                animation: none !important;
+              }
             }
             @media print {
               @page {
@@ -1903,16 +2057,34 @@ export default function App() {
         }}
       />
 
+      <SeasonalAmbientLayer theme={activeTheme} />
+
       {/* HEADER ỨNG DỤNG */}
-      <header className="sticky top-0 z-40 bg-slate-900/95 backdrop-blur-md border-b border-amber-500/30 px-4 py-3 shadow-lg no-print">
-        <div className="max-w-6xl mx-auto flex items-center justify-between">
-          <div className="flex items-center space-x-3 cursor-pointer" onClick={() => setActiveTab('dashboard')}>
-            <div className="p-1 bg-amber-500/10 border border-amber-500/40 rounded-xl shadow-[0_0_15px_rgba(245,158,11,0.2)]">
-              <RoyalDressLogo className="w-9 h-9" />
+      <header
+        className="sticky top-0 z-40 backdrop-blur-md border-b px-3 sm:px-4 py-2.5 sm:py-3 shadow-lg no-print transition-colors duration-300"
+        style={{
+          background: activeTheme.headerBg,
+          borderColor: activeTheme.headerBorder
+        }}
+      >
+        <div className="max-w-6xl mx-auto flex items-center justify-between gap-2">
+          <div className="flex items-center space-x-2.5 sm:space-x-3 cursor-pointer min-w-0" onClick={() => setActiveTab('dashboard')}>
+            <div
+              className="p-1 rounded-xl border shrink-0 transition-transform duration-200 hover:scale-105"
+              style={{
+                background: activeTheme.bannerGradient,
+                borderColor: activeTheme.bannerBorder,
+                boxShadow: `0 0 18px ${activeTheme.cardGlow}`
+              }}
+            >
+              <RoyalDressLogo className="w-8 h-8 sm:w-9 sm:h-9" />
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="flex items-center gap-1.5">
-                <h1 className="text-base sm:text-lg font-bold bg-gradient-to-r from-amber-200 via-amber-400 to-yellow-500 bg-clip-text text-transparent uppercase tracking-wider">
+                <h1
+                  className="text-base sm:text-lg font-extrabold bg-clip-text text-transparent uppercase tracking-wider whitespace-nowrap truncate"
+                  style={{ backgroundImage: activeTheme.titleGradient }}
+                >
                   Dương Khiêm
                 </h1>
                 {failedSyncCount > 0 ? (
@@ -1923,32 +2095,50 @@ export default function App() {
                       flushFailedMutations();
                     }}
                     title={lastSyncError || "Mất kết nối khi lưu. Nhấn để đồng bộ lại ngay lên Cloud."}
-                    className="flex items-center gap-1 text-[10px] text-rose-200 bg-rose-600/80 hover:bg-rose-500 px-2 py-0.5 rounded-full border border-rose-400/60 font-bold animate-pulse"
+                    className="flex items-center gap-1 text-[10px] text-rose-200 bg-rose-600/80 hover:bg-rose-500 px-2 py-0.5 rounded-full border border-rose-400/60 font-bold animate-pulse whitespace-nowrap shrink-0"
                   >
                     <RefreshCw className="w-3 h-3" /> Chưa lưu ({failedSyncCount}) • Thử lại
                   </button>
                 ) : pendingSyncCount > 0 ? (
-                  <span title="Đang đồng bộ an toàn lên Google Cloud" className="flex items-center gap-1 text-[10px] text-amber-300 bg-amber-500/15 px-2 py-0.5 rounded-full border border-amber-400/40 font-semibold">
+                  <span title="Đang đồng bộ an toàn lên Google Cloud" className="flex items-center gap-1 text-[10px] text-amber-300 bg-amber-500/15 px-2 py-0.5 rounded-full border border-amber-400/40 font-semibold whitespace-nowrap shrink-0">
                     <RefreshCw className="w-3 h-3 animate-spin" /> Đang lưu...
                   </span>
                 ) : isCloudSynced ? (
-                  <span title="Đã đồng bộ an toàn với Google Cloud" className="flex items-center gap-1 text-[10px] text-emerald-400 bg-emerald-500/10 px-1.5 py-0.5 rounded-full border border-emerald-500/30">
+                  <span title="Đã đồng bộ an toàn với Google Cloud" className="flex items-center gap-1 text-[10px] text-emerald-400 bg-emerald-500/10 px-1.5 py-0.5 rounded-full border border-emerald-500/30 whitespace-nowrap shrink-0">
                     <Wifi className="w-3 h-3 animate-pulse" /> Live
                   </span>
                 ) : (
-                  <span title="Chưa kết nối Cloud" className="flex items-center gap-1 text-[10px] text-slate-400 bg-slate-800 px-1.5 py-0.5 rounded-full border border-slate-700">
+                  <span title="Chưa kết nối Cloud" className="flex items-center gap-1 text-[10px] text-slate-400 bg-slate-800 px-1.5 py-0.5 rounded-full border border-slate-700 whitespace-nowrap shrink-0">
                     <WifiOff className="w-3 h-3" /> Local
                   </span>
                 )}
               </div>
-              <p className="text-[10px] sm:text-[11px] text-amber-200/70 font-medium">Trang Phục & Đạo Cụ Biểu Diễn</p>
+              <p className="text-[10px] sm:text-[11px] text-slate-300/80 font-medium truncate">
+                {activeTheme.emoji} {activeTheme.badgeLabel} · Trang Phục & Đạo Cụ
+              </p>
             </div>
           </div>
 
-          <div className="flex items-center space-x-1.5">
+          <div className="flex items-center space-x-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setShowThemeModal(true)}
+              title="Chủ đề 4 Mùa & Sự kiện"
+              className="flex items-center gap-1 px-2.5 py-2 rounded-xl bg-slate-900/75 hover:bg-slate-800 border text-xs font-bold text-slate-100 transition-all active:scale-95 whitespace-nowrap"
+              style={{ borderColor: activeTheme.bannerBorder }}
+            >
+              <Palette className="w-3.5 h-3.5" style={{ color: activeTheme.accentColor }} />
+              <span className="hidden md:inline">{activeTheme.shortName}</span>
+            </button>
+
             <button
               onClick={handleOpenCreateOrder}
-              className="flex items-center space-x-1 px-3 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-bold text-xs sm:text-sm shadow-md active:scale-95 transition-all"
+              className="flex items-center space-x-1 px-3 py-2 rounded-xl font-bold text-xs sm:text-sm shadow-lg active:scale-95 transition-transform duration-150 whitespace-nowrap"
+              style={{
+                background: activeTheme.ctaGradient,
+                color: activeTheme.ctaTextColor,
+                boxShadow: `0 6px 20px ${activeTheme.cardGlow}`
+              }}
             >
               <Plus className="w-4 h-4 stroke-[3]" />
               <span className="hidden sm:inline">Tạo Đơn Thuê</span>
@@ -1957,7 +2147,7 @@ export default function App() {
             <button
               onClick={() => setShowChangePinModal(true)}
               title="Đổi mã PIN 6 số"
-              className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-amber-400 transition-all active:scale-95"
+              className="p-2 rounded-xl bg-slate-900/75 hover:bg-slate-800 border border-slate-700/80 text-amber-400 transition-all active:scale-95"
             >
               <KeyRound className="w-4 h-4" />
             </button>
@@ -1965,7 +2155,7 @@ export default function App() {
             <button
               onClick={handleLockApp}
               title="Khóa màn hình"
-              className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 hover:text-white transition-all active:scale-95"
+              className="p-2 rounded-xl bg-slate-900/75 hover:bg-slate-800 border border-slate-700/80 text-slate-300 hover:text-white transition-all active:scale-95"
             >
               <Lock className="w-4 h-4" />
             </button>
@@ -1974,21 +2164,22 @@ export default function App() {
       </header>
 
       {/* NỘI DUNG CHÍNH */}
-      <main className="max-w-6xl mx-auto w-full px-3 sm:px-4 py-4 flex-1 no-print">
+      <main className="max-w-6xl mx-auto w-full px-3 sm:px-4 py-4 flex-1 no-print relative z-10">
         {/* ==================== 1. DASHBOARD ==================== */}
         {activeTab === 'dashboard' && (
-          <div className="space-y-4">
-            <div className="bg-slate-800/80 border border-slate-700 rounded-2xl p-3.5 space-y-2.5">
+          <div className="space-y-4 animate-tab-enter">
+            <div className="bg-slate-900/55 backdrop-blur-sm border border-white/15 rounded-2xl p-3.5 space-y-2.5 shadow-lg">
               <div className="flex items-center justify-between">
                 <h2 className="text-base font-bold text-slate-100 flex items-center gap-2">
-                  <LayoutDashboard className="w-5 h-5 text-amber-400" /> Dashboard Tổng Quan
+                  <LayoutDashboard className="w-5 h-5" style={{ color: activeTheme.accentColor }} /> Dashboard Tổng Quan
                 </h2>
                 <div className="flex items-center gap-2">
-                  <span className="text-[11px] text-slate-400">Hôm nay: <b className="text-amber-300">{formatDisplayDate(todayStr)}</b></span>
+                  <span className="text-[11px] text-slate-400 tabular-nums">Hôm nay: <b style={{ color: activeTheme.accentColor }}>{formatDisplayDate(todayStr)}</b></span>
                   {(dashStartDate || dashEndDate) && (
                     <button
                       onClick={() => { setDashStartDate(''); setDashEndDate(''); }}
-                      className="text-[11px] text-amber-400 hover:underline ml-1"
+                      className="text-[11px] hover:underline ml-1"
+                      style={{ color: activeTheme.accentColor }}
                     >
                       Xóa lọc
                     </button>
@@ -2003,7 +2194,7 @@ export default function App() {
                     type="date"
                     value={dashStartDate}
                     onChange={(e) => setDashStartDate(e.target.value)}
-                    className="w-full px-2.5 py-1.5 bg-slate-900 border border-slate-700 rounded-xl text-slate-200 text-xs focus:outline-none focus:border-amber-400"
+                    className="w-full px-2.5 py-1.5 bg-slate-950/80 border border-slate-700 rounded-xl text-slate-200 text-xs focus:outline-none focus:border-amber-400"
                   />
                 </div>
                 <div>
@@ -2012,7 +2203,7 @@ export default function App() {
                     type="date"
                     value={dashEndDate}
                     onChange={(e) => setDashEndDate(e.target.value)}
-                    className="w-full px-2.5 py-1.5 bg-slate-900 border border-slate-700 rounded-xl text-slate-200 text-xs focus:outline-none focus:border-amber-400"
+                    className="w-full px-2.5 py-1.5 bg-slate-950/80 border border-slate-700 rounded-xl text-slate-200 text-xs focus:outline-none focus:border-amber-400"
                   />
                 </div>
               </div>
@@ -4221,13 +4412,175 @@ export default function App() {
         </div>
       )}
 
+      {/* ==================== MODAL CHỌN & XEM TRƯỚC GIAO DIỆN 4 MÙA - SỰ KIỆN ==================== */}
+      {showThemeModal && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-3 no-print">
+          <div
+            className="bg-slate-900 border w-full max-w-xl rounded-3xl max-h-[90vh] flex flex-col overflow-hidden shadow-2xl"
+            style={{ borderColor: activeTheme.bannerBorder }}
+          >
+            <div
+              className="px-4 sm:px-5 py-3.5 border-b flex items-center justify-between"
+              style={{ background: activeTheme.bannerGradient, borderColor: activeTheme.bannerBorder }}
+            >
+              <div className="flex items-center gap-2">
+                <Palette className="w-5 h-5" style={{ color: activeTheme.accentColor }} />
+                <div>
+                  <h3 className="font-extrabold text-sm sm:text-base text-white">
+                    Giao Diện 4 Mùa & Sự Kiện Lễ Hội
+                  </h3>
+                  <p className="text-[11px] text-slate-200/80">
+                    Tự động đổi màu sắc & hiệu ứng theo ngày Dương lịch + Âm lịch
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowThemeModal(false)}
+                className="p-1.5 rounded-full bg-slate-950/60 text-slate-300 hover:text-white"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-4 space-y-4">
+              {/* Tùy chọn tự động theo ngày thực tế */}
+              <button
+                type="button"
+                onClick={() => handleSelectTheme('auto')}
+                className={`w-full p-3.5 rounded-2xl border-2 text-left transition-all flex items-center justify-between gap-3 ${
+                  manualThemeId === 'auto'
+                    ? 'bg-emerald-500/15 border-emerald-400 shadow-lg'
+                    : 'bg-slate-800/60 border-slate-700 hover:border-slate-500'
+                }`}
+              >
+                <div className="space-y-0.5 min-w-0">
+                  <div className="flex items-center gap-2 font-bold text-sm text-white">
+                    <span>🗓️ Tự động theo ngày thực tế</span>
+                    {manualThemeId === 'auto' && (
+                      <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-500 text-slate-950 font-extrabold">ĐANG BẬT</span>
+                    )}
+                  </div>
+                  <p className="text-xs text-slate-300">
+                    Hôm nay ({formatDisplayDate(todayStr)} · {lunarStr}):{' '}
+                    <b className="text-amber-300">
+                      {THEME_CATALOG[autoThemeId]?.emoji} {THEME_CATALOG[autoThemeId]?.name}
+                    </b>
+                  </p>
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  {(THEME_CATALOG[autoThemeId]?.swatchColors || []).map((c, idx) => (
+                    <span key={idx} className="w-3.5 h-3.5 rounded-full border border-white/30" style={{ backgroundColor: c }} />
+                  ))}
+                </div>
+              </button>
+
+              {/* 4 Mùa trong năm */}
+              <div className="space-y-2">
+                <div className="text-xs font-extrabold uppercase tracking-wider text-slate-300">
+                  Giao diện 4 Mùa (Xuân · Hạ · Thu · Đông)
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  {Object.values(THEME_CATALOG)
+                    .filter(t => t.kind === 'season')
+                    .map(t => {
+                      const isSelected = manualThemeId === t.id || (manualThemeId === 'auto' && autoThemeId === t.id);
+                      return (
+                        <button
+                          key={t.id}
+                          type="button"
+                          onClick={() => handleSelectTheme(t.id)}
+                          className={`p-3 rounded-2xl border text-left transition-all active:scale-95 ${
+                            isSelected
+                              ? 'border-white/80 shadow-lg'
+                              : 'bg-slate-800/50 border-slate-700/80 hover:border-slate-500'
+                          }`}
+                          style={isSelected ? { background: t.bannerGradient, borderColor: t.accentColor } : undefined}
+                        >
+                          <div className="flex items-center justify-between">
+                            <span className="text-lg">{t.emoji}</span>
+                            <div className="flex items-center gap-1">
+                              {t.swatchColors.map((c, i) => (
+                                <span key={i} className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: c }} />
+                              ))}
+                            </div>
+                          </div>
+                          <div className="font-bold text-xs sm:text-sm text-white mt-1.5">{t.name}</div>
+                        </button>
+                      );
+                    })}
+                </div>
+              </div>
+
+              {/* Các sự kiện & ngày lễ lớn */}
+              <div className="space-y-2">
+                <div className="text-xs font-extrabold uppercase tracking-wider text-slate-300">
+                  Giao diện theo Sự Kiện & Ngày Lễ Việt Nam
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {Object.values(THEME_CATALOG)
+                    .filter(t => t.kind === 'event')
+                    .map(t => {
+                      const isSelected = manualThemeId === t.id || (manualThemeId === 'auto' && autoThemeId === t.id);
+                      return (
+                        <button
+                          key={t.id}
+                          type="button"
+                          onClick={() => handleSelectTheme(t.id)}
+                          className={`p-3 rounded-2xl border text-left transition-all active:scale-95 flex items-center justify-between gap-2 ${
+                            isSelected
+                              ? 'shadow-lg'
+                              : 'bg-slate-800/50 border-slate-700/80 hover:border-slate-500'
+                          }`}
+                          style={isSelected ? { background: t.bannerGradient, borderColor: t.accentColor } : undefined}
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <span className="text-xl shrink-0">{t.emoji}</span>
+                            <div className="min-w-0">
+                              <div className="font-bold text-xs text-white truncate">{t.name}</div>
+                              <div className="text-[10px] text-slate-300 truncate">{t.badgeLabel}</div>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-1 shrink-0">
+                            {t.swatchColors.map((c, i) => (
+                              <span key={i} className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: c }} />
+                            ))}
+                          </div>
+                        </button>
+                      );
+                    })}
+                </div>
+              </div>
+            </div>
+
+            <div className="px-4 py-3 bg-slate-950 border-t border-slate-800 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowThemeModal(false)}
+                className="px-4 py-2 rounded-xl font-bold text-xs shadow active:scale-95 transition-transform"
+                style={{ background: activeTheme.ctaGradient, color: activeTheme.ctaTextColor }}
+              >
+                Xong
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* THANH ĐIỀU HƯỚNG DƯỚI ĐÁY */}
-      <nav className="fixed bottom-0 left-0 right-0 z-40 bg-slate-900/95 backdrop-blur-md border-t border-slate-800 px-3 py-2 flex justify-around items-center max-w-6xl mx-auto shadow-2xl no-print">
+      <nav
+        className="fixed bottom-0 left-0 right-0 z-40 backdrop-blur-md border-t px-3 py-2 flex justify-around items-center max-w-6xl mx-auto shadow-2xl no-print transition-colors duration-300"
+        style={{
+          background: activeTheme.navBg,
+          borderColor: activeTheme.headerBorder
+        }}
+      >
         <button
           onClick={() => setActiveTab('dashboard')}
-          className={`flex flex-col items-center py-1 px-2.5 rounded-xl transition-all ${
-            activeTab === 'dashboard' ? 'text-amber-400 font-bold scale-105' : 'text-slate-400'
+          className={`flex flex-col items-center py-1 px-2.5 rounded-xl transition-transform duration-150 ${
+            activeTab === 'dashboard' ? 'font-bold scale-105' : 'text-slate-400 hover:text-slate-200'
           }`}
+          style={activeTab === 'dashboard' ? { color: activeTheme.navActiveColor } : undefined}
         >
           <LayoutDashboard className="w-5 h-5 mb-0.5" />
           <span className="text-[10px]">Tổng Quan</span>
@@ -4235,14 +4588,15 @@ export default function App() {
 
         <button
           onClick={() => { setActiveTab('orders'); setOrdersSubTab('active'); }}
-          className={`flex flex-col items-center py-1 px-2.5 rounded-xl transition-all relative ${
-            activeTab === 'orders' ? 'text-amber-400 font-bold scale-105' : 'text-slate-400'
+          className={`flex flex-col items-center py-1 px-2.5 rounded-xl transition-transform duration-150 relative ${
+            activeTab === 'orders' ? 'font-bold scale-105' : 'text-slate-400 hover:text-slate-200'
           }`}
+          style={activeTab === 'orders' ? { color: activeTheme.navActiveColor } : undefined}
         >
           <ShoppingBag className="w-5 h-5 mb-0.5" />
           <span className="text-[10px]">Đơn Thuê</span>
           {dashboardStats.overdue > 0 && (
-            <span className="absolute -top-0.5 right-1 w-4 h-4 rounded-full bg-amber-400 text-slate-950 font-black text-[9px] flex items-center justify-center shadow">
+            <span className="absolute -top-0.5 right-1 w-4 h-4 rounded-full bg-amber-400 text-slate-950 font-black text-[9px] flex items-center justify-center shadow tabular-nums">
               {dashboardStats.overdue}
             </span>
           )}
@@ -4250,9 +4604,10 @@ export default function App() {
 
         <button
           onClick={() => setActiveTab('costumes')}
-          className={`flex flex-col items-center py-1 px-2.5 rounded-xl transition-all ${
-            activeTab === 'costumes' ? 'text-amber-400 font-bold scale-105' : 'text-slate-400'
+          className={`flex flex-col items-center py-1 px-2.5 rounded-xl transition-transform duration-150 ${
+            activeTab === 'costumes' ? 'font-bold scale-105' : 'text-slate-400 hover:text-slate-200'
           }`}
+          style={activeTab === 'costumes' ? { color: activeTheme.navActiveColor } : undefined}
         >
           <Package className="w-5 h-5 mb-0.5" />
           <span className="text-[10px]">Kho & Đạo Cụ</span>
@@ -4260,9 +4615,10 @@ export default function App() {
 
         <button
           onClick={() => setActiveTab('stats')}
-          className={`flex flex-col items-center py-1 px-2.5 rounded-xl transition-all ${
-            activeTab === 'stats' ? 'text-amber-400 font-bold scale-105' : 'text-slate-400'
+          className={`flex flex-col items-center py-1 px-2.5 rounded-xl transition-transform duration-150 ${
+            activeTab === 'stats' ? 'font-bold scale-105' : 'text-slate-400 hover:text-slate-200'
           }`}
+          style={activeTab === 'stats' ? { color: activeTheme.navActiveColor } : undefined}
         >
           <BarChart3 className="w-5 h-5 mb-0.5" />
           <span className="text-[10px]">Doanh Thu</span>
