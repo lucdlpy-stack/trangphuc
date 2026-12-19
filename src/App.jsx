@@ -45,7 +45,7 @@ import {
 
 import { db } from './firebase';
 import { doc, onSnapshot, setDoc, collection, deleteDoc, runTransaction, getDocFromServer } from 'firebase/firestore';
-import { THEME_CATALOG, resolveRealtimeTheme, SeasonalAmbientLayer } from './themeEngine';
+import { THEME_CATALOG, resolveRealtimeTheme, SeasonalAmbientLayer, LogoBotanicalBackdrop } from './themeEngine';
 
 // --- HÀM LẤY NGÀY THỰC TẾ CHUẨN MÚI GIỜ ĐỊA PHƯƠNG (YYYY-MM-DD) ---
 const getLocalTodayStr = () => {
@@ -1794,7 +1794,7 @@ export default function App() {
     return (
       <div
         className="min-h-screen text-slate-100 flex flex-col items-center justify-center p-4 select-none touch-manipulation relative overflow-hidden"
-        style={{ background: activeTheme.pinBg }}
+        style={{ background: '#0d3a49' }}
       >
         <style
           dangerouslySetInnerHTML={{
@@ -1831,18 +1831,23 @@ export default function App() {
             `
           }}
         />
+        <LogoBotanicalBackdrop theme={activeTheme} variant="lock" />
         <SeasonalAmbientLayer theme={activeTheme} />
 
-        <div className="w-full max-w-xs flex flex-col items-center space-y-6 relative z-10">
+        <div className="w-full max-w-xs flex flex-col items-center space-y-5 relative z-10">
           <div
-            className="p-3.5 rounded-2xl border backdrop-blur-md shadow-xl"
+            className="w-24 h-24 rounded-2xl border-2 overflow-hidden shadow-2xl shrink-0"
             style={{
-              background: activeTheme.bannerGradient,
               borderColor: activeTheme.bannerBorder,
-              boxShadow: `0 0 28px ${activeTheme.cardGlow}`
+              boxShadow: `0 10px 30px ${activeTheme.cardGlow}, 0 0 0 1px rgba(251, 191, 36, 0.35)`
             }}
           >
-            <RoyalDressLogo className="w-14 h-14" />
+            <img
+              src="/assets/aistudio/logo1_01d1f8d3.png"
+              alt="Logo Dương Khiêm"
+              className="w-full h-full object-cover scale-[1.08]"
+              decoding="async"
+            />
           </div>
 
           <div className="text-center space-y-1.5">
@@ -1897,7 +1902,7 @@ export default function App() {
                   e.preventDefault();
                   handlePinKeyPress(String(num));
                 }}
-                className="h-14 rounded-2xl bg-slate-900/75 backdrop-blur-sm active:bg-amber-400 active:text-slate-950 border border-slate-700/80 active:border-amber-400 text-xl font-bold text-slate-100 flex items-center justify-center touch-manipulation select-none transition-none shadow-md"
+                className="h-14 rounded-2xl bg-slate-950/60 backdrop-blur-md active:bg-amber-400 active:text-slate-950 border border-amber-200/25 active:border-amber-400 text-xl font-bold text-slate-100 flex items-center justify-center touch-manipulation select-none transition-none shadow-lg"
               >
                 {num}
               </button>
@@ -1911,7 +1916,7 @@ export default function App() {
                 e.preventDefault();
                 handlePinKeyPress('0');
               }}
-              className="h-14 rounded-2xl bg-slate-900/75 backdrop-blur-sm active:bg-amber-400 active:text-slate-950 border border-slate-700/80 active:border-amber-400 text-xl font-bold text-slate-100 flex items-center justify-center touch-manipulation select-none transition-none shadow-md"
+              className="h-14 rounded-2xl bg-slate-950/60 backdrop-blur-md active:bg-amber-400 active:text-slate-950 border border-amber-200/25 active:border-amber-400 text-xl font-bold text-slate-100 flex items-center justify-center touch-manipulation select-none transition-none shadow-lg"
             >
               0
             </button>
@@ -1922,7 +1927,7 @@ export default function App() {
                 e.preventDefault();
                 handlePinDelete();
               }}
-              className="h-14 rounded-2xl bg-slate-900/60 active:bg-slate-700 border border-slate-700/80 text-slate-300 flex items-center justify-center touch-manipulation select-none transition-none shadow-md"
+              className="h-14 rounded-2xl bg-slate-950/50 backdrop-blur-md active:bg-slate-700 border border-amber-200/25 text-amber-200 flex items-center justify-center touch-manipulation select-none transition-none shadow-lg"
             >
               <BackspaceIcon className="w-6 h-6" />
             </button>
@@ -2057,6 +2062,7 @@ export default function App() {
         }}
       />
 
+      <LogoBotanicalBackdrop theme={activeTheme} variant="inner" />
       <SeasonalAmbientLayer theme={activeTheme} />
 
       {/* HEADER ỨNG DỤNG */}
@@ -2070,14 +2076,18 @@ export default function App() {
         <div className="max-w-6xl mx-auto flex items-center justify-between gap-2">
           <div className="flex items-center space-x-2.5 sm:space-x-3 cursor-pointer min-w-0" onClick={() => setActiveTab('dashboard')}>
             <div
-              className="p-1 rounded-xl border shrink-0 transition-transform duration-200 hover:scale-105"
+              className="w-10 h-10 sm:w-11 sm:h-11 rounded-full border-2 overflow-hidden shrink-0 transition-transform duration-200 hover:scale-105"
               style={{
-                background: activeTheme.bannerGradient,
-                borderColor: activeTheme.bannerBorder,
-                boxShadow: `0 0 18px ${activeTheme.cardGlow}`
+                borderColor: 'rgba(251, 191, 36, 0.72)',
+                boxShadow: `0 0 16px ${activeTheme.cardGlow}`
               }}
             >
-              <RoyalDressLogo className="w-8 h-8 sm:w-9 sm:h-9" />
+              <img
+                src="/assets/aistudio/logo1_01d1f8d3.png"
+                alt="Biểu tượng DK Dương Khiêm"
+                className="w-full h-full object-cover scale-[1.28]"
+                decoding="async"
+              />
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">

@@ -830,3 +830,410 @@ export function SeasonalAmbientLayer({ theme }) {
     </div>
   );
 }
+
+// Dữ liệu nhánh lá mảnh có gân giữa sắc nét đồng bộ hoa văn của ảnh logo1
+const BOTANICAL_SPRAYS = [
+  // Góc trên trái: nhánh liễu/ô-liu vươn xuống duyên dáng
+  {
+    stem: 'M-15 35 C85 95 165 170 265 285',
+    leaves: [
+      [30, 68, -42, 46, 10],
+      [62, 94, 48, 48, 10.5],
+      [88, 120, -48, 52, 11],
+      [118, 146, 42, 54, 11],
+      [146, 174, -52, 50, 10.5],
+      [176, 200, 38, 48, 10],
+      [204, 228, -46, 44, 9.5],
+      [230, 254, 34, 40, 8.5],
+      [252, 274, -18, 34, 7.5]
+    ]
+  },
+  // Nhánh phụ trên trái vươn ngang
+  {
+    stem: 'M40 -10 C115 55 185 110 295 145',
+    leaves: [
+      [78, 22, -62, 38, 8.5],
+      [114, 48, 24, 42, 9],
+      [148, 72, -55, 44, 9],
+      [184, 94, 26, 42, 9],
+      [218, 114, -44, 38, 8],
+      [252, 130, 22, 36, 7.5],
+      [282, 140, -10, 30, 6.5]
+    ]
+  },
+  // Nhánh mảnh phía trên chính giữa lệch trái
+  {
+    stem: 'M415 -12 C425 55 448 115 478 175',
+    leaves: [
+      [422, 26, 140, 34, 7.5],
+      [432, 58, 24, 38, 8],
+      [444, 90, 135, 36, 8],
+      [456, 120, 28, 34, 7.5],
+      [468, 150, 115, 28, 6.5]
+    ]
+  },
+  // Góc trên phải: nhánh lá vàng xen kẽ các tia ánh kim
+  {
+    stem: 'M1215 65 C1095 125 995 205 905 320',
+    leaves: [
+      [1170, 92, 135, 48, 10.5],
+      [1132, 116, -130, 52, 11],
+      [1095, 142, 138, 54, 11],
+      [1058, 170, -128, 52, 10.5],
+      [1022, 200, 142, 48, 10],
+      [988, 230, -122, 46, 9.5],
+      [956, 262, 148, 42, 9],
+      [926, 294, -140, 36, 8]
+    ]
+  },
+  // Nhánh phụ trên phải
+  {
+    stem: 'M1050 -10 C995 62 938 118 855 170',
+    leaves: [
+      [1018, 28, 165, 38, 8.5],
+      [988, 62, 95, 40, 8.5],
+      [956, 94, 172, 42, 9],
+      [922, 124, 105, 38, 8],
+      [888, 148, 158, 34, 7.5]
+    ]
+  },
+  // Góc dưới trái: cụm lá dương xỉ / nguyệt quế ánh kim dày dặn
+  {
+    stem: 'M-20 1150 C92 1035 190 940 295 812',
+    leaves: [
+      [25, 1105, -72, 54, 11.5],
+      [58, 1072, 18, 56, 12],
+      [92, 1038, -68, 56, 12],
+      [126, 1004, 16, 54, 11.5],
+      [160, 968, -62, 52, 11],
+      [194, 932, 14, 48, 10],
+      [226, 894, -56, 44, 9.5],
+      [256, 858, 8, 40, 8.5],
+      [284, 824, -36, 34, 7.5]
+    ]
+  },
+  // Nhánh phụ sườn trái dưới
+  {
+    stem: 'M-15 865 C75 865 155 835 235 775',
+    leaves: [
+      [28, 862, -48, 42, 9],
+      [68, 856, 28, 44, 9.5],
+      [108, 845, -45, 44, 9],
+      [148, 828, 25, 40, 8.5],
+      [188, 806, -40, 36, 8],
+      [222, 784, -12, 32, 7]
+    ]
+  },
+  // Sườn phải giữa: nhánh lá mảnh vươn vào từ cạnh phải
+  {
+    stem: 'M1215 560 C1120 568 1038 595 968 648',
+    leaves: [
+      [1168, 565, 145, 40, 8.5],
+      [1128, 572, -140, 42, 9],
+      [1088, 582, 142, 42, 9],
+      [1048, 598, -135, 38, 8],
+      [1010, 618, 150, 36, 7.5],
+      [978, 640, 175, 30, 6.5]
+    ]
+  },
+  // Góc dưới phải: cụm lá sắc nét trên nền đỏ rượu vang
+  {
+    stem: 'M1220 1140 C1102 1038 998 940 895 812',
+    leaves: [
+      [1172, 1098, -112, 54, 11.5],
+      [1136, 1066, 162, 56, 12],
+      [1100, 1032, -118, 54, 11.5],
+      [1064, 998, 160, 52, 11],
+      [1028, 962, -122, 50, 10.5],
+      [992, 926, 155, 46, 9.5],
+      [958, 888, -126, 42, 9],
+      [924, 848, 145, 36, 8],
+      [902, 820, -142, 32, 7]
+    ]
+  },
+  // Nhánh phụ dưới giữa lệch phải
+  {
+    stem: 'M780 1212 C795 1138 782 1068 746 1004',
+    leaves: [
+      [785, 1172, -45, 36, 8],
+      [784, 1136, -148, 38, 8],
+      [778, 1098, -48, 36, 7.5],
+      [766, 1060, -142, 34, 7.5],
+      [752, 1022, -75, 30, 6.5]
+    ]
+  }
+];
+
+function renderDetailedLeaf(cx, cy, angle, len, wid, key) {
+  const rad = (angle * Math.PI) / 180;
+  const x2 = cx + Math.cos(rad) * len;
+  const y2 = cy + Math.sin(rad) * len;
+  const nx = -Math.sin(rad);
+  const ny = Math.cos(rad);
+  const mx = cx + Math.cos(rad) * (len * 0.46);
+  const my = cy + Math.sin(rad) * (len * 0.46);
+  const c1x = mx + nx * wid;
+  const c1y = my + ny * wid;
+  const c2x = mx - nx * wid;
+  const c2y = my - ny * wid;
+  const vx = cx + Math.cos(rad) * (len * 0.86);
+  const vy = cy + Math.sin(rad) * (len * 0.86);
+
+  return (
+    <g key={key}>
+      <path
+        d={`M ${cx.toFixed(1)} ${cy.toFixed(1)} Q ${c1x.toFixed(1)} ${c1y.toFixed(1)} ${x2.toFixed(1)} ${y2.toFixed(1)} Q ${c2x.toFixed(1)} ${c2y.toFixed(1)} ${cx.toFixed(1)} ${cy.toFixed(1)} Z`}
+        fill="url(#dkGoldLeafFill)"
+        stroke="url(#dkGoldFoil)"
+        strokeWidth="1.25"
+        strokeLinejoin="round"
+      />
+      <line
+        x1={cx.toFixed(1)}
+        y1={cy.toFixed(1)}
+        x2={vx.toFixed(1)}
+        y2={vy.toFixed(1)}
+        stroke="#fef3c7"
+        strokeWidth="0.72"
+        strokeOpacity="0.82"
+        strokeLinecap="round"
+      />
+    </g>
+  );
+}
+
+// Nền hoa văn thủy mặc ánh kim & lá vàng nghệ thuật lấy nguyên mẫu sắc nét từ logo1
+export function LogoBotanicalBackdrop({ theme, variant = 'lock' }) {
+  const isInner = variant === 'inner';
+  const accentA = theme?.accentColor || '#38bdf8';
+  const accentB = theme?.accentSecondary || '#fbbf24';
+
+  const cornerMaskStyle = (origin) => ({
+    backgroundImage: 'url(/assets/aistudio/logo1_01d1f8d3.png)',
+    backgroundSize: '335% 335%',
+    maskImage: `radial-gradient(ellipse at ${origin}, rgba(0,0,0,0.96) 0%, rgba(0,0,0,0.72) 40%, transparent 72%)`,
+    WebkitMaskImage: `radial-gradient(ellipse at ${origin}, rgba(0,0,0,0.96) 0%, rgba(0,0,0,0.72) 40%, transparent 72%)`
+  });
+
+  return (
+    <div
+      aria-hidden="true"
+      className="fixed inset-0 pointer-events-none overflow-hidden z-0 select-none no-print"
+      style={{
+        background: isInner
+          ? `
+            radial-gradient(circle at 14% 16%, rgba(28, 102, 114, 0.42) 0%, transparent 56%),
+            radial-gradient(circle at 52% 14%, rgba(132, 48, 72, 0.30) 0%, transparent 54%),
+            radial-gradient(circle at 88% 22%, rgba(188, 142, 62, 0.32) 0%, transparent 52%),
+            radial-gradient(circle at 16% 80%, rgba(30, 96, 108, 0.38) 0%, transparent 56%),
+            radial-gradient(circle at 84% 84%, rgba(138, 46, 68, 0.34) 0%, transparent 56%),
+            ${theme?.pageBg || 'linear-gradient(150deg, #1b3548 0%, #244056 48%, #2e3452 100%)'}
+          `
+          : `
+            radial-gradient(circle at 14% 16%, rgba(18, 114, 126, 0.94) 0%, rgba(14, 78, 94, 0.58) 38%, transparent 66%),
+            radial-gradient(circle at 52% 14%, rgba(148, 38, 66, 0.84) 0%, rgba(112, 26, 52, 0.42) 38%, transparent 64%),
+            radial-gradient(circle at 88% 22%, rgba(214, 158, 56, 0.82) 0%, rgba(158, 102, 32, 0.36) 36%, transparent 62%),
+            radial-gradient(circle at 15% 78%, rgba(22, 108, 116, 0.88) 0%, rgba(15, 70, 82, 0.44) 40%, transparent 68%),
+            radial-gradient(circle at 42% 52%, rgba(128, 34, 60, 0.56) 0%, transparent 56%),
+            radial-gradient(circle at 85% 84%, rgba(156, 38, 60, 0.88) 0%, rgba(114, 26, 46, 0.44) 40%, transparent 68%),
+            linear-gradient(135deg, #0b3444 0%, #134f5c 32%, #3d243e 64%, #5e1d33 100%)
+          `
+      }}
+    >
+      {/* Hòa sắc nhẹ theo chủ đề 4 mùa & lễ hội hiện tại */}
+      <div
+        className="absolute inset-0 transition-colors duration-700"
+        style={{
+          opacity: isInner ? 0.36 : 0.28,
+          background: `
+            radial-gradient(circle at 22% 28%, ${accentA}4d 0%, transparent 52%),
+            radial-gradient(circle at 78% 72%, ${accentB}4d 0%, transparent 55%)
+          `,
+          mixBlendMode: 'soft-light'
+        }}
+      />
+
+      {/* Các mảng hoa văn gốc độ phân giải cao ở 4 góc từ ảnh logo1_01d1f8d3.png (cắt an toàn ngoài vòng tròn DK) */}
+      <div
+        className={`absolute top-0 left-0 w-[52vmin] h-[52vmin] max-w-[390px] max-h-[390px] ${
+          isInner ? 'saturate-75' : ''
+        }`}
+        style={{
+          ...cornerMaskStyle('0% 0%'),
+          backgroundPosition: '0% 0%',
+          opacity: isInner ? 0.24 : 0.85
+        }}
+      />
+      <div
+        className={`absolute top-0 right-0 w-[54vmin] h-[54vmin] max-w-[410px] max-h-[410px] ${
+          isInner ? 'saturate-75' : ''
+        }`}
+        style={{
+          ...cornerMaskStyle('100% 0%'),
+          backgroundPosition: '100% 0%',
+          opacity: isInner ? 0.24 : 0.88
+        }}
+      />
+      <div
+        className={`absolute bottom-0 left-0 w-[52vmin] h-[52vmin] max-w-[390px] max-h-[390px] ${
+          isInner ? 'saturate-75' : ''
+        }`}
+        style={{
+          ...cornerMaskStyle('0% 100%'),
+          backgroundPosition: '0% 100%',
+          opacity: isInner ? 0.24 : 0.85
+        }}
+      />
+      <div
+        className={`absolute bottom-0 right-0 w-[52vmin] h-[52vmin] max-w-[390px] max-h-[390px] ${
+          isInner ? 'saturate-75' : ''
+        }`}
+        style={{
+          ...cornerMaskStyle('0% 100%'),
+          backgroundPosition: '0% 100%',
+          transform: 'scaleX(-1)',
+          filter: 'hue-rotate(155deg) saturate(1.15)',
+          opacity: isInner ? 0.2 : 0.78
+        }}
+      />
+
+      {/* Tia sáng vát chéo lá vàng ánh kim (đặc trưng góc phải trên & sườn trái của logo1) */}
+      <div
+        className="absolute inset-0"
+        style={{
+          opacity: isInner ? 0.14 : 0.34,
+          background: `
+            linear-gradient(122deg, transparent 54%, rgba(250, 214, 122, 0.32) 70%, rgba(212, 152, 54, 0.14) 84%, transparent 98%),
+            linear-gradient(244deg, transparent 58%, rgba(240, 196, 102, 0.24) 74%, transparent 92%),
+            linear-gradient(35deg, transparent 62%, rgba(245, 204, 114, 0.18) 76%, transparent 90%)
+          `
+        }}
+      />
+
+      {/* Hoa văn vân thủy mặc, tia ánh kim & lá vàng có gân lá sắc nét phủ toàn màn hình */}
+      <svg
+        viewBox="0 0 1200 1200"
+        preserveAspectRatio="xMidYMid slice"
+        className="w-full h-full"
+        style={{ opacity: isInner ? 0.32 : 0.92 }}
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
+      >
+        <defs>
+          <linearGradient id="dkGoldFoil" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#fef3c7" />
+            <stop offset="35%" stopColor="#f5cf6b" />
+            <stop offset="72%" stopColor="#d19735" />
+            <stop offset="100%" stopColor="#9a6417" />
+          </linearGradient>
+          <linearGradient id="dkGoldLeafFill" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#fde68a" stopOpacity="0.24" />
+            <stop offset="100%" stopColor="#b7791f" stopOpacity="0.1" />
+          </linearGradient>
+          <linearGradient id="dkGoldSoft" x1="0%" y1="100%" x2="100%" y2="0%">
+            <stop offset="0%" stopColor="#c78d32" stopOpacity="0.45" />
+            <stop offset="50%" stopColor="#fde68a" stopOpacity="0.92" />
+            <stop offset="100%" stopColor="#f5d57a" stopOpacity="0.45" />
+          </linearGradient>
+          <linearGradient id="dkGoldRay" x1="100%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stopColor="#fde68a" stopOpacity="0.34" />
+            <stop offset="55%" stopColor="#d99b38" stopOpacity="0.1" />
+            <stop offset="100%" stopColor="#d99b38" stopOpacity="0" />
+          </linearGradient>
+        </defs>
+
+        {/* Các mảng tia vát ánh kim sắc cạnh giống góc trên phải của ảnh logo1 */}
+        <g>
+          <polygon points="880,0 1200,0 1200,260 660,410" fill="url(#dkGoldRay)" />
+          <polygon points="1030,0 1200,0 1200,480 790,340" fill="url(#dkGoldRay)" opacity="0.7" />
+          <polygon points="0,680 340,560 0,880" fill="url(#dkGoldRay)" opacity="0.55" />
+          <polygon points="1200,820 840,940 1200,1180" fill="url(#dkGoldRay)" opacity="0.45" />
+        </g>
+
+        {/* Đường vân thủy mặc uốn lượn tinh tế */}
+        <g strokeLinecap="round" fill="none">
+          <path d="M-40 330 C160 285 280 410 490 365 C680 325 890 420 1240 340" stroke="#67e8f9" strokeOpacity="0.16" strokeWidth="2.2" />
+          <path d="M-40 355 C190 315 310 435 520 390 C720 345 920 445 1240 368" stroke="url(#dkGoldSoft)" strokeOpacity="0.42" strokeWidth="1.1" />
+          <path d="M-40 760 C210 680 390 830 620 770 C850 710 1010 815 1240 745" stroke="#fda4af" strokeOpacity="0.15" strokeWidth="2" />
+          <path d="M-40 785 C235 712 410 855 640 795 C870 735 1030 840 1240 772" stroke="url(#dkGoldSoft)" strokeOpacity="0.38" strokeWidth="1" />
+          <path d="M180 -30 C235 190 120 360 215 585 C295 770 165 980 245 1230" stroke="#99f6e4" strokeOpacity="0.14" strokeWidth="1.8" />
+          <path d="M1015 -30 C955 210 1070 405 975 620 C890 810 1015 995 935 1230" stroke="#fde68a" strokeOpacity="0.22" strokeWidth="1.2" />
+        </g>
+
+        {/* Hệ đường chỉ vàng hình học mảnh đan chéo */}
+        <g stroke="url(#dkGoldSoft)" strokeWidth="1.05" opacity="0.58">
+          <line x1="0" y1="220" x2="460" y2="0" />
+          <line x1="0" y1="248" x2="515" y2="0" strokeOpacity="0.32" />
+          <line x1="780" y1="0" x2="1200" y2="450" />
+          <line x1="845" y1="0" x2="1200" y2="380" strokeOpacity="0.38" />
+          <line x1="740" y1="1200" x2="1200" y2="660" />
+          <line x1="0" y1="760" x2="410" y2="1200" />
+          <line x1="0" y1="530" x2="365" y2="625" strokeOpacity="0.38" />
+          <line x1="1200" y1="495" x2="835" y2="595" strokeOpacity="0.38" />
+          <line x1="118" y1="0" x2="118" y2="1200" strokeOpacity="0.22" />
+          <line x1="1082" y1="0" x2="1082" y2="1200" strokeOpacity="0.22" />
+        </g>
+
+        {/* Toàn bộ 10 nhánh lá vàng có gân giữa sắc nét */}
+        <g strokeLinecap="round">
+          {BOTANICAL_SPRAYS.map((spray, sIdx) => (
+            <g key={sIdx}>
+              <path d={spray.stem} stroke="url(#dkGoldFoil)" strokeWidth="1.55" opacity="0.92" />
+              {spray.leaves.map((leaf, lIdx) =>
+                renderDetailedLeaf(leaf[0], leaf[1], leaf[2], leaf[3], leaf[4], `${sIdx}-${lIdx}`)
+              )}
+            </g>
+          ))}
+        </g>
+
+        {/* Dây hoa văn xoắn ốc mềm mại len giữa các nhánh lá */}
+        <g stroke="url(#dkGoldFoil)" strokeWidth="1.35" strokeLinecap="round" opacity="0.78">
+          <path d="M238 188 C286 168 322 204 294 236 C272 260 244 236 264 214" />
+          <path d="M148 318 C112 356 138 408 178 390 C206 378 194 344 170 356" />
+          <path d="M952 192 C904 172 868 208 896 240 C918 264 946 240 926 218" />
+          <path d="M1046 332 C1084 368 1058 422 1018 402 C990 388 1002 356 1026 368" />
+          <path d="M24 445 C92 470 106 544 58 586 C22 618 -8 586 18 558 C42 534 74 556 62 582" />
+          <path d="M1176 445 C1108 470 1094 544 1142 586 C1178 618 1208 586 1182 558 C1158 534 1126 556 1138 582" />
+          <path d="M254 904 C308 914 338 872 308 842 C286 820 258 846 280 868" />
+          <path d="M946 904 C892 914 862 872 892 842 C914 820 942 846 920 868" />
+          <path d="M495 58 C545 102 655 102 705 58" />
+          <path d="M495 1142 C545 1098 655 1098 705 1142" />
+        </g>
+
+        {/* Bụi nhũ vàng & ánh sao nhỏ lấp lánh */}
+        <g fill="#fef08a" opacity="0.72">
+          <circle cx="290" cy="145" r="2.2" />
+          <circle cx="332" cy="162" r="1.4" />
+          <circle cx="910" cy="175" r="2.4" />
+          <circle cx="872" cy="198" r="1.4" />
+          <circle cx="195" cy="610" r="2.1" />
+          <circle cx="1010" cy="590" r="2.1" />
+          <circle cx="280" cy="1030" r="2.4" />
+          <circle cx="334" cy="998" r="1.4" />
+          <circle cx="920" cy="1020" r="2.4" />
+          <circle cx="868" cy="988" r="1.4" />
+          <circle cx="770" cy="215" r="1.8" />
+          <circle cx="430" cy="960" r="1.8" />
+          <circle cx="545" cy="130" r="1.6" />
+          <circle cx="660" cy="1075" r="1.6" />
+        </g>
+      </svg>
+
+      {/* Lớp phủ dịu mắt đảm bảo độ tương phản sắc nét cho chữ, mã PIN, đơn hàng và bảng biểu */}
+      <div
+        className="absolute inset-0"
+        style={{
+          background: isInner
+            ? 'radial-gradient(circle at 50% 42%, rgba(14, 28, 43, 0.36) 0%, rgba(14, 28, 43, 0.28) 60%, rgba(14, 28, 43, 0.34) 100%)'
+            : 'radial-gradient(circle at 50% 48%, rgba(8, 20, 32, 0.44) 0%, rgba(8, 20, 32, 0.14) 54%, rgba(8, 20, 32, 0.24) 100%)'
+        }}
+      />
+    </div>
+  );
+}
+
+export function LockScreenBotanicalBackdrop({ theme }) {
+  return <LogoBotanicalBackdrop theme={theme} variant="lock" />;
+}
+
+
