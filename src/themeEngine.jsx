@@ -1009,7 +1009,7 @@ export function LogoBotanicalBackdrop({ theme, variant = 'lock' }) {
   const accentB = theme?.accentSecondary || '#fbbf24';
 
   const cornerMaskStyle = (origin) => ({
-    backgroundImage: 'url(/assets/aistudio/logo1_01d1f8d3.png)',
+    backgroundImage: 'url(/assets/dk-logo-bg.jpg)',
     backgroundSize: '335% 335%',
     maskImage: `radial-gradient(ellipse at ${origin}, rgba(0,0,0,0.96) 0%, rgba(0,0,0,0.72) 40%, transparent 72%)`,
     WebkitMaskImage: `radial-gradient(ellipse at ${origin}, rgba(0,0,0,0.96) 0%, rgba(0,0,0,0.72) 40%, transparent 72%)`

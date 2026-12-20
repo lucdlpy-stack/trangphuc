@@ -256,6 +256,8 @@ export default function App() {
   const [failedSyncCount, setFailedSyncCount] = useState(0);
   const [lastSyncError, setLastSyncError] = useState('');
   const [isSavingCostume, setIsSavingCostume] = useState(false);
+  const [orderNotice, setOrderNotice] = useState(null);
+  const orderNoticeTimerRef = useRef(null);
 
   const [activeTab, setActiveTab] = useState('dashboard');
   const [dashStartDate, setDashStartDate] = useState('');
@@ -368,9 +370,156 @@ export default function App() {
 
   const queuedMutationsRef = useRef([]);
   const isSyncWorkerRunningRef = useRef(false);
+  const inFlightTransactionRef = useRef(false);
   const batchTimerRef = useRef(null);
   const offloadedImageIdsRef = useRef(new Set());
   const hasTriggeredAutoOffloadRef = useRef(false);
+  const PENDING_OPS_KEY = 'dk_pending_ops';
+
+  const showOrderNotice = useCallback((text, tone = 'info', durationMs = 3500) => {
+    if (orderNoticeTimerRef.current) {
+      clearTimeout(orderNoticeTimerRef.current);
+      orderNoticeTimerRef.current = null;
+    }
+    setOrderNotice({ text, tone });
+    if (durationMs > 0) {
+      orderNoticeTimerRef.current = setTimeout(() => {
+        orderNoticeTimerRef.current = null;
+        setOrderNotice(null);
+      }, durationMs);
+    }
+  }, []);
+
+  // Thực thi lại một thao tác đã tuần tự hóa (dùng cả khi khôi phục hàng đợi sau khi tải lại trang)
+  const applySerializedOp = useCallback((serverData, op) => {
+    if (!op || !op.type) return {};
+    const curOrders = Array.isArray(serverData.orders) ? serverData.orders : [];
+    const curTrash = Array.isArray(serverData.trashOrders) ? serverData.trashOrders : [];
+
+    switch (op.type) {
+      case 'create_order': {
+        const order = op.order;
+        if (!order || !order.id) return {};
+        const sameById = curOrders.find(o => o.id === order.id);
+        if (sameById) {
+          // Đã tồn tại đúng đơn này rồi (thử lại sau mất mạng) -> bỏ qua an toàn để không nhân đôi
+          if (sameById.customerPhone === order.customerPhone && sameById.rentDate === order.rentDate && sameById.customerName === order.customerName) {
+            return {};
+          }
+          // Trùng mã DH với một đơn khác trên server -> tự cấp mã mới duy nhất thay vì làm mất đơn!
+          const usedIds = new Set([...curOrders.map(o => o.id), ...curTrash.map(o => o.id)]);
+          let uniqueId = `DH-${Date.now().toString().slice(-5)}${Math.floor(Math.random() * 10)}`;
+          while (usedIds.has(uniqueId)) {
+            uniqueId = `DH-${Math.floor(100000 + Math.random() * 899999)}`;
+          }
+          return { orders: [{ ...order, id: uniqueId }, ...curOrders] };
+        }
+        return { orders: [order, ...curOrders] };
+      }
+      case 'update_order': {
+        const { targetId, fields, baseItems } = op;
+        return {
+          orders: curOrders.map(o => {
+            if (o.id !== targetId) return o;
+            let newStatus = o.status;
+            if (o.status === 'returned_debt' && fields.paidAmount >= fields.totalRentPrice) {
+              newStatus = 'returned';
+            }
+            const preservedItems = baseItems.map(bi => {
+              const existing = (o.items || []).find(old => old.costumeId === bi.costumeId);
+              return existing && existing.isReturned ? { ...bi, isReturned: true } : bi;
+            });
+            return { ...o, ...fields, items: preservedItems, status: newStatus };
+          })
+        };
+      }
+      case 'trash_order': {
+        const target = curOrders.find(o => o.id === op.orderId);
+        if (!target) return {};
+        return {
+          orders: curOrders.filter(o => o.id !== op.orderId),
+          trashOrders: [{ ...target, deletedAt: op.deletedAt }, ...curTrash.filter(t => t.id !== op.orderId)]
+        };
+      }
+      case 'restore_order': {
+        const target = curTrash.find(o => o.id === op.orderId);
+        if (!target) return {};
+        const { deletedAt, ...originalOrder } = target;
+        return {
+          trashOrders: curTrash.filter(o => o.id !== op.orderId),
+          orders: curOrders.some(o => o.id === op.orderId) ? curOrders : [originalOrder, ...curOrders]
+        };
+      }
+      case 'delete_order_perm':
+        return { trashOrders: curTrash.filter(o => o.id !== op.orderId) };
+      case 'update_return_date':
+        return { orders: curOrders.map(o => o.id === op.orderId ? { ...o, returnDate: op.newDate } : o) };
+      case 'toggle_delivered':
+        return { orders: curOrders.map(o => o.id === op.orderId ? { ...o, isDelivered: op.isDelivered } : o) };
+      case 'toggle_return_item':
+        return {
+          orders: curOrders.map(o => {
+            if (o.id !== op.orderId) return o;
+            const nextItems = (o.items || []).map((it, idx) =>
+              idx === op.itemIndex ? { ...it, isReturned: op.isReturned } : it
+            );
+            return { ...o, items: nextItems };
+          })
+        };
+      case 'toggle_all_return_items':
+        return {
+          orders: curOrders.map(o => {
+            if (o.id !== op.orderId) return o;
+            const nextItems = (o.items || []).map(it => ({ ...it, isReturned: op.isReturned }));
+            return { ...o, items: nextItems };
+          })
+        };
+      case 'complete_return_order':
+        return {
+          orders: curOrders.map(o => {
+            if (o.id !== op.orderId) return o;
+            const nextPaid = op.payDebtToo ? (Number(o.totalRentPrice) || 0) : (Number(o.paidAmount) || 0);
+            const debt = (Number(o.totalRentPrice) || 0) - nextPaid;
+            const nextItems = (o.items || []).map(it => ({ ...it, isReturned: true }));
+            return { ...o, items: nextItems, paidAmount: nextPaid, status: debt > 0 ? 'returned_debt' : 'returned' };
+          })
+        };
+      case 'pay_debt':
+        return {
+          orders: curOrders.map(o => o.id === op.orderId ? { ...o, paidAmount: o.totalRentPrice, status: 'returned' } : o)
+        };
+      default:
+        return {};
+    }
+  }, []);
+
+  const readPersistedOps = useCallback(() => {
+    try {
+      const raw = localStorage.getItem(PENDING_OPS_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }, []);
+
+  const savePersistedOps = useCallback((ops) => {
+    try {
+      if (!ops || ops.length === 0) {
+        localStorage.removeItem(PENDING_OPS_KEY);
+      } else {
+        localStorage.setItem(PENDING_OPS_KEY, JSON.stringify(ops));
+      }
+    } catch {}
+  }, []);
+
+  const persistPendingQueueSnapshot = useCallback(() => {
+    const ops = queuedMutationsRef.current
+      .filter(item => item && item.op)
+      .map(item => item.op);
+    savePersistedOps(ops);
+  }, [savePersistedOps]);
 
   // Loại bỏ giá trị undefined sâu để Firestore không bao giờ từ chối gói ghi (invalid-argument)
   const stripUndefinedDeep = useCallback((value) => {
@@ -467,8 +616,12 @@ export default function App() {
   }, []);
 
   // Giới hạn thời gian chờ mỗi lần gọi Transaction để không bao giờ bị xoay tròn vô hạn khi mạng 4G/5G bị treo kết nối
-  const runTransactionWithTimeout = useCallback((txFn, timeoutMs = 12000) => {
+  const runTransactionWithTimeout = useCallback((txFn, timeoutMs = 20000) => {
     let timerId = null;
+    inFlightTransactionRef.current = true;
+    const txPromise = runTransaction(db, txFn).finally(() => {
+      inFlightTransactionRef.current = false;
+    });
     const timeoutPromise = new Promise((_, reject) => {
       timerId = setTimeout(() => {
         const timeoutErr = new Error('Kết nối máy chủ quá thời gian chờ');
@@ -477,7 +630,7 @@ export default function App() {
       }, timeoutMs);
     });
 
-    return Promise.race([runTransaction(db, txFn), timeoutPromise]).finally(() => {
+    return Promise.race([txPromise, timeoutPromise]).finally(() => {
       if (timerId) clearTimeout(timerId);
     });
   }, []);
@@ -580,7 +733,7 @@ export default function App() {
           }
 
           return { ...workingState, updatedAt: payload.updatedAt };
-        }, 12000);
+        }, 20000);
 
         setIsCloudSynced(true);
         return { ok: true, mergedData };
@@ -601,6 +754,10 @@ export default function App() {
         const errCode = err?.code || '';
         if (errCode === 'permission-denied' || errCode === 'invalid-argument') {
           break;
+        }
+        // Tránh bắn thêm giao dịch chồng chéo khi giao dịch trước chưa kịp đóng trên SDK
+        if (inFlightTransactionRef.current) {
+          await new Promise(resolve => setTimeout(resolve, 1200));
         }
       }
     }
@@ -628,6 +785,7 @@ export default function App() {
 
         if (res.ok) {
           queuedMutationsRef.current.splice(0, batchItems.length);
+          persistPendingQueueSnapshot();
           batchItems.forEach(item => {
             if (item.resolve) {
               item.resolve(true);
@@ -643,7 +801,8 @@ export default function App() {
             applyServerDataToLocal(res.mergedData);
           }
         } else {
-          // Giữ nguyên các thao tác ở đầu hàng đợi để không mất dữ liệu và không đảo thứ tự khi có mạng lại
+          // Giữ nguyên các thao tác ở đầu hàng đợi + trong localStorage để không mất đơn khi tải lại trang
+          persistPendingQueueSnapshot();
           batchItems.forEach(item => {
             if (item.resolve) {
               item.resolve(false);
@@ -660,7 +819,7 @@ export default function App() {
           } else if (rawCode === 'permission-denied') {
             setLastSyncError('Không có quyền ghi dữ liệu trên Firebase.');
           } else {
-            setLastSyncError('Mạng chập chờn hoặc mất kết nối. Nhấn để lưu lại lên Cloud.');
+            setLastSyncError('Mạng chập chờn hoặc mất kết nối. Đơn vẫn được giữ trên máy — nhấn để lưu lại lên Cloud.');
           }
           break;
         }
@@ -671,7 +830,7 @@ export default function App() {
         setPendingSyncCount(0);
       }
     }
-  }, [applyServerDataToLocal, executeBatchTransactionWithRetry]);
+  }, [applyServerDataToLocal, executeBatchTransactionWithRetry, persistPendingQueueSnapshot]);
 
   // Đẩy lại các thao tác đang chờ ngay khi có mạng hoặc khi người dùng nhấn Thử lại
   const flushFailedMutations = useCallback(() => {
@@ -682,8 +841,10 @@ export default function App() {
     return runSyncWorker();
   }, [runSyncWorker]);
 
-  // Hàm ghi dữ liệu chuẩn FIFO + Optimistic 0ms + Gộp thao tác bấm nhanh (chống xoay vòng, chống mất đơn, chống nhảy ngược)
-  const commitCloudMutation = useCallback((mutateDoc) => {
+  // Hàm ghi dữ liệu chuẩn FIFO + Optimistic 0ms + Lưu an toàn vào localStorage (chống mất đơn khi tắt/tải lại trang)
+  const commitCloudMutation = useCallback((mutateDoc, options = {}) => {
+    const { persistOp = null, immediate = false } = options || {};
+
     // 1. Áp dụng ngay lập tức lên giao diện & LocalStorage (0ms)
     const currentSnapshot = { ...stateRef.current };
     const optimisticPatch = mutateDoc(currentSnapshot);
@@ -691,27 +852,49 @@ export default function App() {
       applyServerDataToLocal({ ...currentSnapshot, ...optimisticPatch });
     }
 
-    // 2. Xếp vào hàng đợi FIFO & gộp các thao tác liên tiếp trong 100ms thành 1 giao dịch siêu nhẹ
+    // 2. Xếp vào hàng đợi FIFO & lưu bản sao an toàn vào localStorage cho tới khi Firebase xác nhận
     return new Promise((resolve) => {
-      queuedMutationsRef.current.push({ fn: mutateDoc, resolve });
+      queuedMutationsRef.current.push({ fn: mutateDoc, op: persistOp, resolve });
+      persistPendingQueueSnapshot();
       setFailedSyncCount(0);
       setLastSyncError('');
       setPendingSyncCount(queuedMutationsRef.current.length);
 
       if (batchTimerRef.current) {
         clearTimeout(batchTimerRef.current);
-      }
-      batchTimerRef.current = setTimeout(() => {
         batchTimerRef.current = null;
+      }
+
+      if (immediate) {
         runSyncWorker();
-      }, 100);
+      } else {
+        batchTimerRef.current = setTimeout(() => {
+          batchTimerRef.current = null;
+          runSyncWorker();
+        }, 60);
+      }
     });
-  }, [applyServerDataToLocal, runSyncWorker]);
+  }, [applyServerDataToLocal, persistPendingQueueSnapshot, runSyncWorker]);
 
   // ==================== ĐỒNG BỘ THỜI GIAN THỰC FIREBASE (ĐA THIẾT BỊ AN TOÀN TUYỆT ĐỐI) ====================
   useEffect(() => {
     let unsubMain = null;
     let unsubImages = null;
+
+    // Khôi phục mọi thao tác đơn hàng chưa kịp đồng bộ từ lần mở trước (nếu có)
+    const savedPendingOps = readPersistedOps();
+    if (savedPendingOps.length > 0 && queuedMutationsRef.current.length === 0) {
+      savedPendingOps.forEach((op) => {
+        const fn = (serverData) => applySerializedOp(serverData, op);
+        const optimistic = fn({ ...stateRef.current });
+        if (optimistic && Object.keys(optimistic).length > 0) {
+          applyServerDataToLocal({ ...stateRef.current, ...optimistic });
+        }
+        queuedMutationsRef.current.push({ fn, op, resolve: null });
+      });
+      setPendingSyncCount(queuedMutationsRef.current.length);
+      flushFailedMutations();
+    }
 
     try {
       const storeDocRef = doc(db, 'duong_khiem_shop', 'main_data');
@@ -836,17 +1019,22 @@ export default function App() {
     window.addEventListener('beforeunload', handleBeforeUnload);
 
     return () => {
+      if (orderNoticeTimerRef.current) {
+        clearTimeout(orderNoticeTimerRef.current);
+        orderNoticeTimerRef.current = null;
+      }
       if (batchTimerRef.current) {
         clearTimeout(batchTimerRef.current);
         batchTimerRef.current = null;
       }
+      persistPendingQueueSnapshot();
       if (unsubMain) unsubMain();
       if (unsubImages) unsubImages();
       window.removeEventListener('online', handleOnline);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('beforeunload', handleBeforeUnload);
     };
-  }, [applyServerDataToLocal, commitCloudMutation, flushFailedMutations, offloadInlineBase64Images]);
+  }, [applySerializedOp, applyServerDataToLocal, commitCloudMutation, flushFailedMutations, offloadInlineBase64Images, persistPendingQueueSnapshot, readPersistedOps]);
 
   // --- XỬ LÝ MÃ PIN 6 SỐ SIÊU TỐC, KHÔNG ĐỘ TRỄ ---
   const handlePinKeyPress = useCallback((digit) => {
@@ -1242,43 +1430,39 @@ export default function App() {
 
     if (editingOrderId) {
       const targetId = editingOrderId;
-      commitCloudMutation((serverData) => ({
-        orders: serverData.orders.map(o => {
-          if (o.id !== targetId) return o;
-          let newStatus = o.status;
-          if (o.status === 'returned_debt' && paid >= totalRent) {
-            newStatus = 'returned';
-          }
-          const preservedItems = baseItems.map(bi => {
-            const existing = (o.items || []).find(old => old.costumeId === bi.costumeId);
-            return existing && existing.isReturned ? { ...bi, isReturned: true } : bi;
-          });
-          return {
-            ...o,
-            customerName,
-            customerPhone,
-            customerAddress,
-            items: preservedItems,
-            rentDate,
-            returnDate,
-            subTotal,
-            discountAmount: discount,
-            totalRentPrice: totalRent,
-            depositAmount: deposit,
-            paidAmount: paid,
-            notes,
-            status: newStatus
-          };
-        })
-      }));
+      const fields = {
+        customerName,
+        customerPhone,
+        customerAddress,
+        rentDate,
+        returnDate,
+        subTotal,
+        discountAmount: discount,
+        totalRentPrice: totalRent,
+        depositAmount: deposit,
+        paidAmount: paid,
+        notes
+      };
+      const op = { type: 'update_order', targetId, fields, baseItems };
+      showOrderNotice(`Đang lưu thay đổi đơn #${targetId}...`, 'info', 0);
+      commitCloudMutation((serverData) => applySerializedOp(serverData, op), {
+        persistOp: op,
+        immediate: true
+      }).then((ok) => {
+        if (ok) {
+          showOrderNotice(`Đã lưu thay đổi đơn #${targetId} lên Cloud`, 'success', 3000);
+        } else {
+          showOrderNotice(`Chưa lưu được đơn #${targetId} — đã giữ tạm trên máy`, 'error', 5500);
+        }
+      });
     } else {
       const existingIds = new Set([
         ...stateRef.current.orders.map(o => o.id),
         ...stateRef.current.trashOrders.map(o => o.id)
       ]);
-      let newId = `DH-${Date.now().toString().slice(-4)}`;
+      let newId = `DH-${Date.now().toString().slice(-5)}${Math.floor(Math.random() * 10)}`;
       while (existingIds.has(newId)) {
-        newId = `DH-${Math.floor(1000 + Math.random() * 90000)}`;
+        newId = `DH-${Math.floor(100000 + Math.random() * 899999)}`;
       }
 
       const newOrder = {
@@ -1298,14 +1482,26 @@ export default function App() {
         notes
       };
 
-      commitCloudMutation((serverData) => {
-        if (serverData.orders.some(o => o.id === newOrder.id)) {
-          return {};
+      const op = { type: 'create_order', order: newOrder };
+      showOrderNotice(`Đang tạo & đồng bộ đơn #${newId}...`, 'info', 0);
+      commitCloudMutation((serverData) => applySerializedOp(serverData, op), {
+        persistOp: op,
+        immediate: true
+      }).then((ok) => {
+        if (ok) {
+          showOrderNotice(`Đã lưu đơn #${newId} (${customerName}) lên Firebase`, 'success', 3500);
+        } else {
+          showOrderNotice(`Mạng yếu: đơn #${newId} đang giữ an toàn trên máy, nhấn Thử lại để đồng bộ`, 'error', 6500);
         }
-        return {
-          orders: [newOrder, ...serverData.orders]
-        };
       });
+
+      // Chuyển ngay về danh sách Đơn Thuê và xóa lọc cũ để luôn nhìn thấy đơn vừa tạo ở đầu danh sách
+      setActiveTab('orders');
+      setOrdersSubTab('active');
+      setOrderFilter('all');
+      setSearchQuery('');
+      setDateRangeStart('');
+      setDateRangeEnd('');
     }
 
     setShowOrderModal(false);
@@ -1317,15 +1513,10 @@ export default function App() {
     if (!orderToDelete) return;
 
     if (window.confirm(`Chuyển đơn #${orderId} vào Thùng rác? (Lưu trữ an toàn 30 ngày trước khi xóa hẳn)`)) {
-      const deletedAt = new Date().toISOString();
-      commitCloudMutation((serverData) => {
-        const target = serverData.orders.find(o => o.id === orderId);
-        if (!target) return {};
-        const trashedItem = { ...target, deletedAt };
-        return {
-          orders: serverData.orders.filter(o => o.id !== orderId),
-          trashOrders: [trashedItem, ...serverData.trashOrders.filter(t => t.id !== orderId)]
-        };
+      const op = { type: 'trash_order', orderId, deletedAt: new Date().toISOString() };
+      commitCloudMutation((serverData) => applySerializedOp(serverData, op), {
+        persistOp: op,
+        immediate: true
       });
 
       if (detailOrderId === orderId) setDetailOrderId(null);
@@ -1337,46 +1528,39 @@ export default function App() {
     const restoredItem = stateRef.current.trashOrders.find(o => o.id === orderId);
     if (!restoredItem) return;
 
-    commitCloudMutation((serverData) => {
-      const target = serverData.trashOrders.find(o => o.id === orderId);
-      if (!target) return {};
-      const { deletedAt, ...originalOrder } = target;
-      return {
-        trashOrders: serverData.trashOrders.filter(o => o.id !== orderId),
-        orders: serverData.orders.some(o => o.id === orderId)
-          ? serverData.orders
-          : [originalOrder, ...serverData.orders]
-      };
+    const op = { type: 'restore_order', orderId };
+    commitCloudMutation((serverData) => applySerializedOp(serverData, op), {
+      persistOp: op,
+      immediate: true
     });
     alert(`Đã khôi phục thành công đơn #${orderId}!`);
   };
 
   const handlePermanentDeleteOrder = (orderId) => {
     if (window.confirm(`CẢNH BÁO: Bạn có chắc chắn muốn XÓA VĨNH VIỄN đơn #${orderId}? Thao tác này không thể hoàn tác!`)) {
-      commitCloudMutation((serverData) => ({
-        trashOrders: serverData.trashOrders.filter(o => o.id !== orderId)
-      }));
+      const op = { type: 'delete_order_perm', orderId };
+      commitCloudMutation((serverData) => applySerializedOp(serverData, op), {
+        persistOp: op,
+        immediate: true
+      });
     }
   };
 
   const handleUpdateDetailReturnDate = (newDate) => {
     if (!detailOrderId) return;
-    const targetId = detailOrderId;
-    commitCloudMutation((serverData) => ({
-      orders: serverData.orders.map(o => o.id === targetId ? { ...o, returnDate: newDate } : o)
-    }));
+    const op = { type: 'update_return_date', orderId: detailOrderId, newDate };
+    commitCloudMutation((serverData) => applySerializedOp(serverData, op), { persistOp: op });
   };
 
   const handleToggleDelivered = (orderId) => {
     const currentOrder = stateRef.current.orders.find(o => o.id === orderId);
     if (!currentOrder) return;
-    const nextDelivered = !currentOrder.isDelivered;
+    const op = { type: 'toggle_delivered', orderId, isDelivered: !currentOrder.isDelivered };
 
-    commitCloudMutation((serverData) => ({
-      orders: serverData.orders.map(o =>
-        o.id === orderId ? { ...o, isDelivered: nextDelivered } : o
-      )
-    }));
+    commitCloudMutation((serverData) => applySerializedOp(serverData, op), {
+      persistOp: op,
+      immediate: true
+    });
   };
 
   // Mở màn hình lớn kiểm tra & tick trả từng mẫu trang phục
@@ -1389,46 +1573,29 @@ export default function App() {
   const handleToggleReturnItem = (orderId, itemIndex) => {
     const currentOrder = stateRef.current.orders.find(o => o.id === orderId);
     if (!currentOrder || !Array.isArray(currentOrder.items) || !currentOrder.items[itemIndex]) return;
-    const targetReturned = !currentOrder.items[itemIndex].isReturned;
+    const op = {
+      type: 'toggle_return_item',
+      orderId,
+      itemIndex,
+      isReturned: !currentOrder.items[itemIndex].isReturned
+    };
 
-    commitCloudMutation((serverData) => ({
-      orders: serverData.orders.map(o => {
-        if (o.id !== orderId) return o;
-        const nextItems = (o.items || []).map((it, idx) =>
-          idx === itemIndex ? { ...it, isReturned: targetReturned } : it
-        );
-        return { ...o, items: nextItems };
-      })
-    }));
+    commitCloudMutation((serverData) => applySerializedOp(serverData, op), { persistOp: op });
   };
 
   // Tick / bỏ tick tất cả mẫu trang phục trong màn hình trả đồ
   const handleToggleAllReturnItems = (orderId, targetReturned) => {
-    commitCloudMutation((serverData) => ({
-      orders: serverData.orders.map(o => {
-        if (o.id !== orderId) return o;
-        const nextItems = (o.items || []).map(it => ({ ...it, isReturned: targetReturned }));
-        return { ...o, items: nextItems };
-      })
-    }));
+    const op = { type: 'toggle_all_return_items', orderId, isReturned: targetReturned };
+    commitCloudMutation((serverData) => applySerializedOp(serverData, op), { persistOp: op });
   };
 
   // Xác nhận hoàn tất trả đủ toàn bộ đơn hàng (từ màn hình trả đồ)
   const handleCompleteReturnOrder = (orderId, payDebtToo = false) => {
-    commitCloudMutation((serverData) => ({
-      orders: serverData.orders.map(o => {
-        if (o.id !== orderId) return o;
-        const nextPaid = payDebtToo ? (Number(o.totalRentPrice) || 0) : (Number(o.paidAmount) || 0);
-        const debt = (Number(o.totalRentPrice) || 0) - nextPaid;
-        const nextItems = (o.items || []).map(it => ({ ...it, isReturned: true }));
-        return {
-          ...o,
-          items: nextItems,
-          paidAmount: nextPaid,
-          status: debt > 0 ? 'returned_debt' : 'returned'
-        };
-      })
-    }));
+    const op = { type: 'complete_return_order', orderId, payDebtToo };
+    commitCloudMutation((serverData) => applySerializedOp(serverData, op), {
+      persistOp: op,
+      immediate: true
+    });
     setReturnModalOrderId(null);
     if (detailOrderId === orderId) {
       setDetailOrderId(null);
@@ -1436,16 +1603,11 @@ export default function App() {
   };
 
   const handlePayRemainingDebt = (orderId) => {
-    commitCloudMutation((serverData) => ({
-      orders: serverData.orders.map(o => {
-        if (o.id !== orderId) return o;
-        return {
-          ...o,
-          paidAmount: o.totalRentPrice,
-          status: 'returned'
-        };
-      })
-    }));
+    const op = { type: 'pay_debt', orderId };
+    commitCloudMutation((serverData) => applySerializedOp(serverData, op), {
+      persistOp: op,
+      immediate: true
+    });
     if (detailOrderId === orderId) {
       setDetailOrderId(null);
     }
@@ -1693,15 +1855,17 @@ export default function App() {
 
   // Lọc Đơn thuê
   const filteredOrders = useMemo(() => {
+    const q = (searchQuery || '').toLowerCase();
     return orders.filter(order => {
+      if (!order) return false;
       const matchSearch =
-        order.customerName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        order.customerPhone.includes(searchQuery) ||
-        order.id.toLowerCase().includes(searchQuery.toLowerCase());
+        (order.customerName || '').toLowerCase().includes(q) ||
+        (order.customerPhone || '').includes(searchQuery || '') ||
+        (order.id || '').toLowerCase().includes(q);
       if (!matchSearch) return false;
 
-      if (dateRangeStart && order.rentDate < dateRangeStart) return false;
-      if (dateRangeEnd && order.rentDate > dateRangeEnd) return false;
+      if (dateRangeStart && (order.rentDate || '') < dateRangeStart) return false;
+      if (dateRangeEnd && (order.rentDate || '') > dateRangeEnd) return false;
 
       const overdue = isOrderOverdue(order);
       if (orderFilter === 'renting') return order.status === 'renting' && !overdue;
@@ -1843,7 +2007,7 @@ export default function App() {
             }}
           >
             <img
-              src="/assets/aistudio/logo1_01d1f8d3.png"
+              src="/assets/dk-logo-icon.jpg"
               alt="Logo Dương Khiêm"
               className="w-full h-full object-cover scale-[1.08]"
               decoding="async"
@@ -2083,7 +2247,7 @@ export default function App() {
               }}
             >
               <img
-                src="/assets/aistudio/logo1_01d1f8d3.png"
+                src="/assets/dk-logo-icon.jpg"
                 alt="Biểu tượng DK Dương Khiêm"
                 className="w-full h-full object-cover scale-[1.28]"
                 decoding="async"
@@ -4634,6 +4798,39 @@ export default function App() {
           <span className="text-[10px]">Doanh Thu</span>
         </button>
       </nav>
+
+      {/* THÔNG BÁO TRẠNG THÁI LƯU ĐƠN HÀNG */}
+      {orderNotice && (
+        <div className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-50 px-3 w-full max-w-md no-print pointer-events-none">
+          <div
+            className={`px-4 py-2.5 rounded-2xl border shadow-2xl text-xs font-bold flex items-center justify-center gap-2 backdrop-blur-md pointer-events-auto ${
+              orderNotice.tone === 'success'
+                ? 'bg-emerald-900/90 border-emerald-400/60 text-emerald-100'
+                : orderNotice.tone === 'error'
+                ? 'bg-rose-900/92 border-rose-400/70 text-rose-100'
+                : 'bg-slate-900/92 border-amber-400/60 text-amber-200'
+            }`}
+          >
+            {orderNotice.tone === 'success' ? (
+              <CheckCircle className="w-4 h-4 shrink-0 text-emerald-300" />
+            ) : orderNotice.tone === 'error' ? (
+              <AlertTriangle className="w-4 h-4 shrink-0 text-rose-300" />
+            ) : (
+              <RefreshCw className="w-4 h-4 shrink-0 animate-spin text-amber-300" />
+            )}
+            <span className="truncate">{orderNotice.text}</span>
+            {orderNotice.tone === 'error' && failedSyncCount > 0 && (
+              <button
+                type="button"
+                onClick={() => flushFailedMutations()}
+                className="ml-1 px-2 py-0.5 rounded-lg bg-rose-500 hover:bg-rose-400 text-white text-[11px] shrink-0"
+              >
+                Thử lại
+              </button>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
