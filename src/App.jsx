@@ -4450,7 +4450,7 @@ export default function App() {
       {/* ==================== MẪU IN PHIẾU THUÊ CHUẨN A4 / PDF ==================== */}
       {showInvoiceModal && viewInvoiceOrder && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3">
-          <div className="bg-white text-slate-900 w-full max-w-xl rounded-2xl p-6 shadow-2xl relative space-y-4 print-container">
+          <div className="bg-white text-slate-900 w-full max-w-xl rounded-2xl p-6 shadow-2xl relative space-y-4 max-h-[92vh] overflow-y-auto print:max-h-none print:overflow-visible print-container">
             <button
               onClick={() => setShowInvoiceModal(false)}
               className="absolute top-3 right-3 p-1 rounded-full bg-slate-100 text-slate-500 hover:text-black no-print"
@@ -4549,10 +4549,29 @@ export default function App() {
               </div>
             </div>
 
-            <div className="border-t pt-2 text-[11px] text-slate-500 space-y-2">
-              <p className="italic leading-relaxed">
-                * Quý khách vui lòng kiểm tra kỹ trang phục trước khi nhận và hoàn trả đúng hạn. Nếu xảy ra hư hỏng, rách hoặc mất đồ, quý khách chịu trách nhiệm bồi thường theo thỏa thuận của cửa hàng.
-              </p>
+            <div className="border-t pt-2.5 text-[11px] text-slate-600 space-y-2.5">
+              <div className="bg-amber-50/70 border border-amber-200/80 rounded-lg p-2.5 space-y-1.5 leading-relaxed">
+                <p className="font-bold text-slate-800 uppercase tracking-wide text-[10.5px]">
+                  Lưu ý dành cho khách hàng:
+                </p>
+                <p>
+                  <b>1. Kiểm tra đồ:</b> Quý khách vui lòng kiểm tra kỹ tình trạng và số lượng trang phục/đạo cụ trước khi nhận và khi hoàn trả.
+                </p>
+                <div className="space-y-0.5">
+                  <p>
+                    <b>2. Chính sách Đổi / Trả:</b>
+                  </p>
+                  <p className="pl-3">
+                    - Sau khi mang đồ ra khỏi cửa hàng, quý khách vẫn được hỗ trợ đổi sang mẫu khác nếu chưa ưng ý.
+                  </p>
+                  <p className="pl-3">
+                    - Trường hợp quý khách hoàn trả đồ và hủy thuê (không tiếp tục thuê) bất kỳ mẫu trang phục/đạo cụ nào, cửa hàng xin phép thu 50% tổng giá trị tiền thuê của các món đồ đã chọn.
+                  </p>
+                </div>
+                <p>
+                  <b>3. Hư hỏng / Mất mát:</b> Quý khách vui lòng giữ gìn trang phục/đạo cụ cẩn thận. Nếu xảy ra hư hỏng, rách hoặc mất mát, quý khách chịu trách nhiệm bồi thường theo giá trị thỏa thuận với cửa hàng.
+                </p>
+              </div>
 
               <div className="grid grid-cols-2 text-center pt-2">
                 <div>
