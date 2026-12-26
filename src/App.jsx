@@ -40,12 +40,14 @@ import {
   Truck,
   Check,
   RefreshCw,
-  Palette
+  Palette,
+  FileSpreadsheet
 } from 'lucide-react';
 
 import { db } from './firebase';
 import { doc, onSnapshot, setDoc, collection, deleteDoc, runTransaction, getDocFromServer } from 'firebase/firestore';
 import { THEME_CATALOG, resolveRealtimeTheme, SeasonalAmbientLayer, LogoBotanicalBackdrop } from './themeEngine';
+import TaxReportModal from './components/TaxReportModal';
 
 // --- HÀM LẤY NGÀY THỰC TẾ CHUẨN MÚI GIỜ ĐỊA PHƯƠNG (YYYY-MM-DD) ---
 const getLocalTodayStr = () => {
@@ -299,6 +301,7 @@ export default function App() {
   const [newCategoryName, setNewCategoryName] = useState('');
   const [showInvoiceModal, setShowInvoiceModal] = useState(false);
   const [viewInvoiceOrder, setViewInvoiceOrder] = useState(null);
+  const [showTaxReportModal, setShowTaxReportModal] = useState(false);
 
   // Thống kê Doanh thu
   const [statsDrilldown, setStatsDrilldown] = useState('all');
@@ -3106,6 +3109,26 @@ export default function App() {
         {/* ==================== 4. BÁO CÁO DOANH THU ==================== */}
         {activeTab === 'stats' && (
           <div className="space-y-4">
+            <div className="bg-gradient-to-r from-[#7B3F4C]/90 via-rose-900/80 to-slate-800/90 border border-rose-400/40 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-lg">
+              <div className="space-y-0.5">
+                <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                  <FileSpreadsheet className="w-4 h-4 text-amber-300 shrink-0" />
+                  Sổ Chi Tiết Doanh Thu (Mẫu số S1a-HKD)
+                </h3>
+                <p className="text-xs text-rose-100/85">
+                  Tổng hợp liên tiếp theo từng ngày (Thông tư 152/2025/TT-BTC), xem trước trực tiếp và xuất file Excel chuẩn định dạng.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowTaxReportModal(true)}
+                className="shrink-0 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs sm:text-sm shadow-md transition-all cursor-pointer"
+              >
+                <FileSpreadsheet className="w-4 h-4" />
+                Báo cáo thuế (Excel S1a-HKD)
+              </button>
+            </div>
+
             <div className="bg-slate-800/90 border border-slate-700 rounded-2xl p-4 space-y-3">
               <div className="flex items-center justify-between">
                 <h3 className="text-xs sm:text-sm font-bold text-amber-300 uppercase tracking-wide flex items-center gap-1.5">
@@ -4817,6 +4840,15 @@ export default function App() {
           <span className="text-[10px]">Doanh Thu</span>
         </button>
       </nav>
+
+      {/* MODAL XUẤT BÁO CÁO THUẾ S1a-HKD (EXCEL) */}
+      <TaxReportModal
+        isOpen={showTaxReportModal}
+        onClose={() => setShowTaxReportModal(false)}
+        orders={orders}
+        trashOrders={trashOrders}
+        defaultYear={Number(currentYearPrefix)}
+      />
 
       {/* THÔNG BÁO TRẠNG THÁI LƯU ĐƠN HÀNG */}
       {orderNotice && (
